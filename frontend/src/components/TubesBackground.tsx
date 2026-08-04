@@ -124,10 +124,10 @@ export function TubesBackground({
 
         const app = TubesCursor(canvasRef.current, {
           tubes: {
-            colors: ["#00FFFF", "#1D4ED8", "#0B132B"],
+            colors: ["#847AB4", "#847AB4", "#847AB4"],
             lights: {
               intensity: 400,
-              colors: ["#00FFFF", "#3B82F6", "#60aed5", "#1D4ED8"]
+              colors: ["#847AB4", "#847AB4", "#847AB4", "#847AB4"]
             }
           }
         });
@@ -162,7 +162,7 @@ export function TubesBackground({
 
   const handleClick = () => {
     if (!enableClickInteraction || !tubesRef.current) return;
-    const frostyColors = ["#00E5FF", "#3B82F6", "#1D4ED8", "#60aed5", "#ffffff"];
+    const frostyColors = ["#847AB4", "#847AB4", "#847AB4", "#847AB4", "#ffffff"];
     const rand = () => frostyColors[Math.floor(Math.random() * frostyColors.length)];
     tubesRef.current.tubes.setColors([rand(), rand(), rand()]);
     tubesRef.current.tubes.setLightsColors([rand(), rand(), rand(), rand()]);
