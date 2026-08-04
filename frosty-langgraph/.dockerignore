@@ -1,0 +1,33 @@
+# Exclude virtualenv — was causing 288MB+ build context transfer
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Dev/test artifacts
+*.txt.bak
+*.log
+tmp*.txt
+found.txt
+llm_found.txt
+pip_out.txt
+tts_lines.txt
+test_*.py
+check_*.py
+migrate_*.py
+update_*.py
+init_*.py
+
+# Local env (real secrets come via env_file in docker-compose)
+.env.local
+.env.development
+
+# IDE
+.vscode/
+.idea/

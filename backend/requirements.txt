@@ -1,0 +1,62 @@
+fastapi
+uvicorn
+wsproto>=1.2.0
+pydantic
+psycopg2-binary
+asyncpg>=0.29.0
+python-dotenv>=1.0.1
+google-api-python-client
+google-auth
+google-auth-oauthlib
+requests
+PyMuPDF
+python-docx
+python-multipart 
+# Celery + Redis
+celery==5.4.0
+redis==5.0.4
+
+# Core scraping
+httpx>=0.28.1
+beautifulsoup4==4.12.3
+lxml==5.2.2
+playwright==1.44.0          # after install: playwright install chromium
+razorpay>=1.4.0
+bcrypt
+PyJWT
+google-auth
+fastapi
+uvicorn
+pydantic
+psycopg2-binary
+asyncpg>=0.29.0
+python-dotenv>=1.0.1
+google-api-python-client
+google-auth
+google-auth-oauthlib
+requests
+PyMuPDF
+python-docx
+python-multipart 
+# Celery + Redis
+celery==5.4.0
+redis==5.0.4
+
+# Core scraping
+httpx>=0.28.1
+beautifulsoup4==4.12.3
+lxml==5.2.2
+playwright==1.44.0          # after install: playwright install chromium
+razorpay>=1.4.0
+bcrypt
+PyJWT
+google-auth
+google-auth-oauthlib
+google-api-python-client
+langgraph
+langchain-core
+langchain-google-genai
+google-genai>=1.30,<3
+Pillow
+aiofiles
+openai

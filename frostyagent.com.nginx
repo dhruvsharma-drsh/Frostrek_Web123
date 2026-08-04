@@ -1,0 +1,166 @@
+# frostyagent.com — Frosty-Saas (dedicated EC2 instance)
+#
+# Host ports from docker-compose.prod.yml:
+#   frontend  → 127.0.0.1:3001 → container :3000
+#   backend   → 127.0.0.1:8003 → container :8000
+#   langgraph → 127.0.0.1:8002 → container :8001
+#
+# Deploy:
+#   sudo cp frostyagent.com.nginx /etc/nginx/sites-available/frostyagent.com
+#   sudo ln -sf /etc/nginx/sites-available/frostyagent.com /etc/nginx/sites-enabled/
+#   sudo nginx -t && sudo systemctl reload nginx
+
+# ── HTTP → HTTPS redirect ──
+server {
+    listen 80;
+    listen [::]:80;
+    server_name frostyagent.com www.frostyagent.com;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# ── HTTPS ──
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name frostyagent.com www.frostyagent.com;
+
+    # ── SSL (Let's Encrypt / Certbot) ──
+    ssl_certificate     /etc/letsencrypt/live/frostyagent.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/frostyagent.com/privkey.pem;
+    include             /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+
+    # ── Security Headers ──
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # ── Gzip Compression ──
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 6;
+    gzip_types text/plain text/css text/xml application/json application/javascript application/xml+rss application/atom+xml image/svg+xml;
+
+    # ── Max upload size (knowledge base file uploads) ──
+    client_max_body_size 50M;
+
+    # ── Bot SSE stream → langgraph :8002 ──
+    # Must come BEFORE general /bot-api/ block to override buffering.
+    location /bot-api/chat/stream {
+        proxy_pass http://127.0.0.1:8002/chat/stream;
+        proxy_http_version 1.1;
+
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding on;
+        add_header X-Accel-Buffering no always;
+        proxy_set_header Connection '';
+        add_header Cache-Control 'no-cache' always;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # CORS is set by langgraph FastAPI (allow_origins=*). Do not add headers here
+        # or browsers see duplicate Access-Control-Allow-Origin values.
+    }
+
+    # ── Bot API + WebSocket → langgraph host :8002 ──
+    location /bot-api/ {
+        rewrite ^/bot-api/(.*)$ /$1 break;
+        proxy_pass http://127.0.0.1:8002;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # ── WhatsApp / Meta webhooks → langgraph (same as local ngrok → :8001) ──
+    location /whatsapp/ {
+        proxy_pass http://127.0.0.1:8002/whatsapp/;
+        proxy_http_version 1.1;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # ── Backend API → FastAPI :8003 ──
+    location /api/ {
+        proxy_pass http://127.0.0.1:8003/;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+
+    # ── Backend WebSocket (admin live / human handoff chat) ──
+    location /ws/ {
+        proxy_pass http://127.0.0.1:8003;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # ── Legacy /bot/ → langgraph :8002 ──
+    location /bot/ {
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+
+        proxy_pass http://127.0.0.1:8002/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # ── Frontend → Next.js :3001 (MUST be last — catch-all) ──
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}

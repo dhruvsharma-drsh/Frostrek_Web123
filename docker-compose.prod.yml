@@ -1,0 +1,111 @@
+# Production Override
+# Loaded via: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Env files: prefer *.env.production, fall back to .env (optional so deploy
+# does not hard-fail when only one naming convention exists on the server).
+#
+# IMPORTANT: `environment:` overrides values from env_file. Keep Docker-network
+# URLs here so a host .env with 127.0.0.1 does not break service-to-service calls
+# (human handoff enqueue, BOT_API_URL, Redis, etc.).
+
+x-prod-common: &prod-common
+  ENVIRONMENT: production
+  FRONTEND_URL: ${FRONTEND_URL_PROD:-https://frostyagent.com}
+  FRONTEND_URL_PROD: ${FRONTEND_URL_PROD:-https://frostyagent.com}
+  BASE_URL: ${BASE_URL_PROD:-https://frostyagent.com/api}
+  BASE_URL_PROD: ${BASE_URL_PROD:-https://frostyagent.com/api}
+  GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI_PROD:-https://frostyagent.com/api/auth/google/callback}
+  GOOGLE_REDIRECT_URI_PROD: ${GOOGLE_REDIRECT_URI_PROD:-https://frostyagent.com/api/auth/google/callback}
+  # Must be identical on backend + langgraph
+  HANDOFF_ENQUEUE_SECRET: ${HANDOFF_ENQUEUE_SECRET:-frostrek_handoff_2026_change_in_production}
+  REDIS_URL: redis://redis:6379
+  REDIS_HOST: redis
+
+services:
+  frontend:
+    build:
+      target: production
+      args:
+        BACKEND_URL: http://backend:8000
+        BOT_API_INTERNAL_URL: http://langgraph:8001
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://frostyagent.com/api}
+        NEXT_PUBLIC_BOT_URL: ${NEXT_PUBLIC_BOT_URL:-https://frostyagent.com/bot-api}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-wss://frostyagent.com/bot-api}
+        NEXT_PUBLIC_FROSTY_API_URL: ${NEXT_PUBLIC_BOT_URL:-https://frostyagent.com/bot-api}
+        NEXT_PUBLIC_FROSTY_WS_URL: ${NEXT_PUBLIC_WS_URL:-wss://frostyagent.com/bot-api}
+    ports:
+      - "127.0.0.1:3001:3000"
+    restart: always
+    environment:
+      BACKEND_URL: http://backend:8000
+      BOT_API_INTERNAL_URL: http://langgraph:8001
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://frostyagent.com/api}
+      NEXT_PUBLIC_BOT_URL: ${NEXT_PUBLIC_BOT_URL:-https://frostyagent.com/bot-api}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-wss://frostyagent.com/bot-api}
+    env_file:
+      - path: ./frontend/.env.production
+        required: false
+      - path: ./frontend/.env
+        required: false
+
+  backend:
+    build:
+      target: production
+    ports:
+      - "127.0.0.1:8003:8000"
+    restart: always
+    environment:
+      <<: *prod-common
+      # Internal Docker DNS — never 127.0.0.1 inside the container
+      BOT_API_URL: http://langgraph:8001
+      BOT_ENGINE_URL: http://langgraph:8001
+      BACKEND_URL: http://backend:8000
+      PUBLIC_BOT_API_URL: ${PUBLIC_BOT_API_URL:-https://frostyagent.com/bot-api}
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/frosty/secrets/vertex-sa.json
+    volumes:
+      - ${VERTEX_SA_HOST_PATH:-/opt/frosty/secrets}:/opt/frosty/secrets:ro
+    env_file:
+      - path: ./backend/.env.production
+        required: false
+      - path: ./backend/.env
+        required: false
+
+  redis:
+    restart: always
+
+  langgraph:
+    build:
+      target: production
+    ports:
+      - "127.0.0.1:8002:8001"
+    restart: always
+    environment:
+      <<: *prod-common
+      BACKEND_URL: http://backend:8000
+      # Override any localhost handoff URL from host .env
+      HANDOFF_ENQUEUE_URL: http://backend:8000/admin/handoff/enqueue
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/frosty/secrets/vertex-sa.json
+    volumes:
+      - ${VERTEX_SA_HOST_PATH:-/opt/frosty/secrets}:/opt/frosty/secrets:ro
+    env_file:
+      - path: ./frosty-langgraph/.env.production
+        required: false
+      - path: ./frosty-langgraph/.env
+        required: false
+
+  celery_worker:
+    build:
+      target: production
+    restart: always
+    environment:
+      <<: *prod-common
+      BACKEND_URL: http://backend:8000
+      HANDOFF_ENQUEUE_URL: http://backend:8000/admin/handoff/enqueue
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/frosty/secrets/vertex-sa.json
+    volumes:
+      - ${VERTEX_SA_HOST_PATH:-/opt/frosty/secrets}:/opt/frosty/secrets:ro
+    env_file:
+      - path: ./frosty-langgraph/.env.production
+        required: false
+      - path: ./frosty-langgraph/.env
+        required: false

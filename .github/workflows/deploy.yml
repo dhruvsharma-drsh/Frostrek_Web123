@@ -1,0 +1,302 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Frosty-Saas — Continuous Deployment Pipeline
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Triggers:
+#   • Push to New-DB-BACKEND (direct push or merged PR)
+#   • Manual dispatch via GitHub Actions UI
+#
+# Required Repository Secrets:
+#   EC2_HOST     — Public IP / hostname of the EC2 instance
+#   EC2_USER     — SSH username (e.g. ubuntu)
+#   EC2_SSH_KEY  — Private SSH key for the EC2 instance
+#
+# Architecture on EC2:
+#   Nginx (443/80) → frontend(:3001) | backend(:8003) | langgraph(:8002)
+#   Docker Compose with production overlay
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: 🚀 Deploy Frosty-Saas to Production
+
+on:
+  push:
+    branches: [New-DB-BACKEND]
+  pull_request:
+    branches: [New-DB-BACKEND]
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Force full rebuild (ignore Docker cache)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+# Cancel any in-progress deployment when a new push arrives
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
+
+env:
+  COMPOSE_CMD: "docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+  DEPLOY_DIR: "~/Frosty-Saas"
+  BRANCH: "New-DB-BACKEND"
+
+jobs:
+  # ─── Gate: Skip deployment for closed-but-not-merged PRs ───
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      should-deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - name: Decide whether to deploy
+        id: decide
+        run: |
+          EVENT="${{ github.event_name }}"
+          if [ "$EVENT" = "pull_request" ]; then
+            MERGED="${{ github.event.pull_request.merged }}"
+            if [ "$MERGED" = "true" ]; then
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ─── Main Deployment Job ───
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.should-deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 📋 Deployment Summary
+        run: |
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "🚀 Frosty-Saas Production Deployment"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "Branch:    ${{ env.BRANCH }}"
+          echo "Trigger:   ${{ github.event_name }}"
+          echo "Commit:    ${{ github.sha }}"
+          echo "Author:    ${{ github.actor }}"
+          echo "Message:   ${{ github.event.head_commit.message }}"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+      - name: 🔐 Deploy to EC2 via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          command_timeout: 25m
+          script: |
+            set -euo pipefail
+
+            # ─── Configuration ───
+            COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+            DEPLOY_DIR="$HOME/Frosty-Saas"
+            FORCE_REBUILD="${{ github.event.inputs.force_rebuild || 'false' }}"
+            DEPLOY_SHA="${{ github.sha }}"
+            DEPLOY_START=$(date +%s)
+
+            log() { echo "$(date '+%H:%M:%S') [$1] $2"; }
+
+            log "INFO" "━━━ Starting Deployment ━━━"
+            log "INFO" "Commit: ${DEPLOY_SHA:0:8}"
+
+            # ─── Step 1: Pull Latest Code ───
+            log "INFO" "📥 Pulling latest code..."
+            cd "$DEPLOY_DIR"
+            git fetch origin
+            git reset --hard origin/New-DB-BACKEND
+            git clean -fd
+
+            log "INFO" "✅ Code synced to $(git rev-parse --short HEAD)"
+
+            # ─── Step 2: Determine Changed Services ───
+            PREV_SHA=$(docker inspect --format='{{index .Config.Labels "com.frosty.deploy.sha"}}' frosty-saas-backend-1 2>/dev/null || echo "none")
+            log "INFO" "Previous deploy: ${PREV_SHA:0:8}"
+
+            BUILD_BACKEND=false
+            BUILD_FRONTEND=false
+            BUILD_LANGGRAPH=false
+
+            if [ "$FORCE_REBUILD" = "true" ] || [ "$PREV_SHA" = "none" ]; then
+              BUILD_BACKEND=true
+              BUILD_FRONTEND=true
+              BUILD_LANGGRAPH=true
+              log "INFO" "🔄 Full rebuild requested"
+            else
+              CHANGED=$(git diff --name-only "$PREV_SHA" HEAD 2>/dev/null || echo "FULL")
+              if [ "$CHANGED" = "FULL" ]; then
+                BUILD_BACKEND=true
+                BUILD_FRONTEND=true
+                BUILD_LANGGRAPH=true
+              else
+                echo "$CHANGED" | grep -q "^backend/"           && BUILD_BACKEND=true   || true
+                echo "$CHANGED" | grep -q "^frontend/"          && BUILD_FRONTEND=true  || true
+                echo "$CHANGED" | grep -q "^frosty-langgraph/"  && BUILD_LANGGRAPH=true || true
+                # Docker/Compose/nginx changes → rebuild everything
+                echo "$CHANGED" | grep -qE "^docker-compose|^\.env|frostyagent\.com\.nginx" && {
+                  BUILD_BACKEND=true; BUILD_FRONTEND=true; BUILD_LANGGRAPH=true
+                } || true
+              fi
+              log "INFO" "Changed services → backend=$BUILD_BACKEND frontend=$BUILD_FRONTEND langgraph=$BUILD_LANGGRAPH"
+            fi
+
+            # ─── Step 3: Sequential Builds (Prevent OOM) ───
+            BUILD_ARGS=""
+            if [ "$FORCE_REBUILD" = "true" ]; then
+              BUILD_ARGS="--no-cache"
+            fi
+
+            if [ "$BUILD_BACKEND" = "true" ]; then
+              log "INFO" "📦 Building Backend..."
+              $COMPOSE build $BUILD_ARGS backend
+              log "INFO" "✅ Backend built"
+            fi
+
+            if [ "$BUILD_LANGGRAPH" = "true" ]; then
+              log "INFO" "📦 Building LangGraph..."
+              $COMPOSE build $BUILD_ARGS langgraph
+              log "INFO" "✅ LangGraph built"
+            fi
+
+            if [ "$BUILD_FRONTEND" = "true" ]; then
+              log "INFO" "📦 Building Frontend (RAM-intensive)..."
+              $COMPOSE build $BUILD_ARGS frontend
+              log "INFO" "✅ Frontend built"
+            fi
+
+            # ─── Step 4: Rolling Update ───
+            log "INFO" "🔄 Swapping to new containers..."
+            $COMPOSE up -d --remove-orphans
+
+            # ─── Step 5: Health Checks ───
+            log "INFO" "⏳ Running health checks..."
+
+            BACKEND_PORT=8003
+            LANGGRAPH_PORT=8002
+            FRONTEND_PORT=3001
+            MAX_RETRIES=36
+            RETRY_INTERVAL=5
+
+            check_health() {
+              local name=$1
+              local port=$2
+              local path=${3:-/health}
+              curl -sf --max-time 3 "http://127.0.0.1:${port}${path}" > /dev/null 2>&1
+            }
+
+            for i in $(seq 1 $MAX_RETRIES); do
+              B=$(check_health "backend" $BACKEND_PORT && echo "✅" || echo "⏳")
+              L=$(check_health "langgraph" $LANGGRAPH_PORT && echo "✅" || echo "⏳")
+              F=$(curl -sf --max-time 3 "http://127.0.0.1:${FRONTEND_PORT}" > /dev/null 2>&1 && echo "✅" || echo "⏳")
+
+              log "INFO" "  Health [$i/$MAX_RETRIES] backend=$B langgraph=$L frontend=$F"
+
+              if [ "$B" = "✅" ] && [ "$L" = "✅" ] && [ "$F" = "✅" ]; then
+                log "INFO" "✅ All services healthy!"
+                break
+              fi
+
+              if [ "$i" -eq $MAX_RETRIES ]; then
+                log "ERROR" "❌ Health checks failed after $MAX_RETRIES attempts"
+                log "ERROR" "Dumping container logs..."
+                $COMPOSE logs backend --tail 50 || true
+                $COMPOSE logs langgraph --tail 50 || true
+                $COMPOSE logs frontend --tail 30 || true
+                $COMPOSE ps
+                exit 1
+              fi
+
+              sleep $RETRY_INTERVAL
+            done
+
+            # ─── Step 6: Update Nginx ───
+            log "INFO" "🌐 Updating Nginx configuration..."
+            if [ -f frostyagent.com.nginx ]; then
+              sudo cp frostyagent.com.nginx /etc/nginx/sites-available/frostyagent.com
+              sudo ln -sf /etc/nginx/sites-available/frostyagent.com /etc/nginx/sites-enabled/
+              sudo nginx -t 2>&1 && sudo systemctl reload nginx
+              log "INFO" "✅ Nginx reloaded"
+            else
+              log "WARN" "⚠️  Nginx config not found — skipping"
+            fi
+
+            # ─── Step 7: Cleanup ───
+            log "INFO" "🧹 Cleaning up old Docker artifacts..."
+            docker image prune -f --filter "until=24h" || true
+            docker builder prune -f --keep-storage 2GB || true
+
+            # ─── Step 8: Deployment Summary ───
+            DEPLOY_END=$(date +%s)
+            DEPLOY_DURATION=$((DEPLOY_END - DEPLOY_START))
+
+            echo ""
+            log "INFO" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            log "INFO" "✅ DEPLOYMENT SUCCESSFUL"
+            log "INFO" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            log "INFO" "Commit:   $(git rev-parse --short HEAD)"
+            log "INFO" "Duration: ${DEPLOY_DURATION}s"
+            log "INFO" "URL:      https://frostyagent.com"
+            echo ""
+            $COMPOSE ps
+            echo ""
+            log "INFO" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+  # ─── Post-Deploy: Smoke Test from GitHub Runner ───
+  smoke-test:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 🧪 Smoke Test — Frontend
+        run: |
+          echo "Waiting 15s for services to stabilize..."
+          sleep 15
+
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://frostyagent.com" || echo "000")
+          echo "Frontend HTTP status: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 400 ]; then
+            echo "✅ Frontend is accessible"
+          else
+            echo "⚠️ Frontend returned HTTP $HTTP_CODE (may still be starting)"
+          fi
+
+      - name: 🧪 Smoke Test — Backend API
+        run: |
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://frostyagent.com/api/health" || echo "000")
+          echo "Backend API HTTP status: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 400 ]; then
+            echo "✅ Backend API is accessible"
+          else
+            echo "⚠️ Backend API returned HTTP $HTTP_CODE (may still be starting)"
+          fi
+
+      - name: 🧪 Smoke Test — LangGraph /bot-api
+        run: |
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://frostyagent.com/bot-api/health" || echo "000")
+          echo "LangGraph bot-api HTTP status: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 400 ]; then
+            echo "✅ LangGraph /bot-api is accessible"
+          else
+            echo "⚠️ LangGraph /bot-api returned HTTP $HTTP_CODE"
+          fi
+
+      - name: 📊 Deployment Complete
+        run: |
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "🎉 Deployment pipeline finished"
+          echo "🌐 https://frostyagent.com"
+          echo "🤖 https://frostyagent.com/bot-api/health"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

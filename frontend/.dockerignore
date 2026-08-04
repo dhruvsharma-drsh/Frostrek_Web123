@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+build
+dist
+.env.production
+.git
+.gitignore
+*.md
+docker-compose.yml
+Dockerfile

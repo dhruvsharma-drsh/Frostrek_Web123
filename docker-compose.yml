@@ -1,0 +1,96 @@
+# Frosty-Saas — Docker Compose (Shared Base)
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development
+      args:
+        BACKEND_URL: http://backend:8000
+        BOT_API_INTERNAL_URL: http://langgraph:8001
+    env_file:
+      - path: ./frontend/.env.development
+        required: false
+    environment:
+      BACKEND_URL: http://backend:8000
+      BOT_API_INTERNAL_URL: http://langgraph:8001
+    ports:
+      - "3000:3000"
+    networks:
+      - frosty-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    env_file:
+      - path: ./backend/.env.development
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+    networks:
+      - frosty-net
+
+  redis:
+    image: redis:alpine
+    networks:
+      - frosty-net
+
+  langgraph:
+    build:
+      context: ./frosty-langgraph
+      dockerfile: Dockerfile
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    env_file:
+      - path: ./frosty-langgraph/.env.development
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "8001:8001"
+    depends_on:
+      - redis
+      - backend
+    networks:
+      - frosty-net
+
+  celery_worker:
+    build:
+      context: ./frosty-langgraph
+      dockerfile: Dockerfile
+    command: celery -A services.scraper_worker:celery_app worker --loglevel=info --concurrency=2 -Q celery
+    env_file:
+      - path: ./frosty-langgraph/.env.development
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+      BACKEND_URL: http://backend:8000
+    depends_on:
+      - redis
+      - backend
+    networks:
+      - frosty-net
+
+networks:
+  frosty-net:
+    driver: bridge

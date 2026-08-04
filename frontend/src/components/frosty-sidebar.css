@@ -1,0 +1,347 @@
+/* ═══════════════════════════════════════════════════════════════
+   FROSTY PREMIUM SIDEBAR — Dedicated Stylesheet
+   Glassmorphism + Ambient Lighting + Micro-Animations
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Grain Texture Overlay ── */
+.frosty-sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0 28px 28px 0;
+  opacity: 0.03;
+  pointer-events: none;
+  z-index: 1;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 128px 128px;
+}
+
+/* ── Ambient Glow — Bottom Left ── */
+.frosty-sidebar-glow-bottom {
+  position: absolute;
+  bottom: -40px;
+  left: -40px;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    rgba(37, 99, 255, 0.30),
+    rgba(37, 99, 255, 0.12) 40%,
+    transparent 70%
+  );
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(20px);
+}
+
+/* ── Ambient Glow — Logo ── */
+.frosty-sidebar-glow-logo {
+  position: absolute;
+  top: -10px;
+  left: 10px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    rgba(37, 99, 255, 0.18),
+    transparent 70%
+  );
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(15px);
+}
+
+/* ── Ambient Glow — Active Item ── */
+.frosty-sidebar-glow-active {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 200px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(37, 99, 255, 0.12),
+    transparent 70%
+  );
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(20px);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.frosty-nav-item-active .frosty-sidebar-glow-active {
+  opacity: 1;
+}
+
+/* ── Left Active Indicator ── */
+.frosty-active-indicator {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 28px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #2563FF, #5CA9FF);
+  box-shadow: 0 0 12px rgba(37, 99, 255, 0.6), 0 0 24px rgba(37, 99, 255, 0.3);
+}
+
+/* ── Nav Scrollbar ── */
+.frosty-sidebar-nav::-webkit-scrollbar {
+  width: 3px;
+}
+
+.frosty-sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.frosty-sidebar-nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 99px;
+}
+
+.frosty-sidebar-nav::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ── Collapse Button Glow ── */
+.frosty-collapse-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #7A88A8;
+  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.frosty-collapse-btn:hover {
+  background: rgba(37, 99, 255, 0.12);
+  border-color: rgba(37, 99, 255, 0.3);
+  color: #5CA9FF;
+  box-shadow: 0 0 16px rgba(37, 99, 255, 0.25);
+}
+
+/* ── Workspace Card ── */
+.frosty-workspace-card {
+  background: rgba(10, 22, 48, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 14px 16px;
+  margin: 16px 16px 8px;
+  position: relative;
+  z-index: 2;
+  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.frosty-workspace-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(10, 22, 48, 0.85);
+}
+
+/* ── Plan Badge ── */
+.frosty-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: capitalize;
+  font-family: 'Outfit', sans-serif;
+}
+
+.frosty-plan-badge--starter {
+  background: linear-gradient(135deg, rgba(37, 99, 255, 0.15), rgba(92, 169, 255, 0.08));
+  border: 1px solid rgba(37, 99, 255, 0.25);
+  color: #5CA9FF;
+}
+
+.frosty-plan-badge--pro {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.15), rgba(167, 139, 250, 0.08));
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  color: #a78bfa;
+}
+
+.frosty-plan-badge--free {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #7A88A8;
+}
+
+/* ── AI Assistant Card ── */
+.frosty-ai-card {
+  background: linear-gradient(135deg, #0B1D40 0%, #123A87 100%);
+  border: 1px solid rgba(37, 99, 255, 0.2);
+  border-radius: 20px;
+  padding: 16px;
+  margin: 0 16px 12px;
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.frosty-ai-card::after {
+  content: '';
+  position: absolute;
+  bottom: -20px;
+  right: -20px;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 255, 0.2), transparent 70%);
+  pointer-events: none;
+}
+
+.frosty-ai-card:hover {
+  border-color: rgba(37, 99, 255, 0.35);
+  box-shadow: 0 8px 28px rgba(37, 99, 255, 0.15);
+  transform: translateY(-1px);
+}
+
+/* ── Online Pulse ── */
+@keyframes frosty-pulse-green {
+  0%, 100% { opacity: 1; box-shadow: 0 0 4px rgba(52, 211, 153, 0.6); }
+  50% { opacity: 0.6; box-shadow: 0 0 10px rgba(52, 211, 153, 0.9); }
+}
+
+.frosty-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34D399;
+  animation: frosty-pulse-green 2s ease-in-out infinite;
+}
+
+/* ── Upgrade Card ── */
+.frosty-upgrade-card {
+  background: linear-gradient(135deg, rgba(10, 22, 48, 0.9), rgba(8, 19, 40, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  padding: 20px 16px;
+  margin: 0 16px 12px;
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.frosty-upgrade-card::before {
+  content: '';
+  position: absolute;
+  top: -30px;
+  right: -30px;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 255, 0.15), transparent 70%);
+  pointer-events: none;
+}
+
+.frosty-upgrade-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 16px;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #2563FF, #1A49D7);
+  box-shadow: 0 10px 30px rgba(37, 99, 255, 0.35);
+  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.frosty-upgrade-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 40px rgba(37, 99, 255, 0.45);
+}
+
+.frosty-upgrade-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* ── Footer ── */
+.frosty-sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  position: relative;
+  z-index: 2;
+}
+
+/* ── Services Sub-menu (Expanded) ── */
+.frosty-submenu-wrapper {
+  overflow: hidden;
+  transition: max-height 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* ── Mobile Overlay ── */
+.frosty-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  z-index: 49;
+}
+
+/* ── Mobile Responsive ── */
+@media (max-width: 1024px) {
+  .frosty-sidebar-hidden-mobile {
+    transform: translateX(-100%) !important;
+  }
+}
+
+@media (min-width: 1025px) {
+  .frosty-sidebar-hidden-mobile {
+    transform: translateX(0) !important;
+  }
+}
+
+/* ── Glow Keyframes ── */
+@keyframes frosty-glow-breathe {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+.frosty-sidebar-glow-bottom {
+  animation: frosty-glow-breathe 6s ease-in-out infinite;
+}
+
+/* ── Collapsed Popup (Services) ── */
+.frosty-collapsed-popup {
+  position: fixed;
+  left: 80px;
+  width: 220px;
+  background: linear-gradient(135deg, rgba(5, 10, 24, 0.98) 0%, rgba(8, 19, 40, 0.95) 100%);
+  border: 1px solid rgba(37, 99, 255, 0.15);
+  border-radius: 20px;
+  padding: 16px 12px;
+  z-index: 9999;
+  box-shadow:
+    0 8px 32px rgba(37, 99, 255, 0.25),
+    0 16px 48px rgba(37, 99, 255, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(92, 169, 255, 0.08);
+  backdrop-filter: blur(30px);
+}
+

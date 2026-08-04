@@ -1,0 +1,50 @@
+# ── Core Framework ──
+fastapi
+uvicorn
+pydantic
+python-dotenv
+python-multipart
+
+# ── LangChain / LangGraph ──
+langchain-core
+langchain-openai
+langchain-google-genai
+langgraph
+
+# ── LLM Providers ──
+openai
+google-genai>=2.10.0
+
+# ── Google APIs (Calendar, OAuth) ──
+google-api-python-client
+google-auth
+google-auth-oauthlib
+
+# ── Database ──
+psycopg2-binary
+asyncpg
+sqlalchemy
+supabase
+redis==5.0.4
+
+# ── HTTP ──
+httpx>=0.28.1
+requests
+
+# ── Document Processing ──
+PyMuPDF
+python-docx
+
+# ── Auth & Payments ──
+bcrypt
+PyJWT
+razorpay
+
+# ── WebSockets ──
+websockets>=13.0
+
+# ── Web Scraping & Background Tasks ──
+beautifulsoup4==4.12.3
+lxml==5.2.2
+playwright==1.44.0
+celery==5.4.0
